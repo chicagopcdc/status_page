@@ -213,10 +213,20 @@ def build_message(
     """Build the (subject, body) describing what changed since the last run."""
 
     newly_down = [url for url in current if url not in previous]
-    recovered = [url for url in previous if url not in current]
+    maintenance = [r for r in results if r["status"] == MAINTENANCE]
+    in_maintenance = {r["url"] for r in maintenance}
+    # No longer failing is not the same as working again.
+    recovered = [
+        url for url in previous if url not in current and url not in in_maintenance
+    ]
     by_url = {r["url"]: r for r in results}
 
-    if not current:
+    if not current and maintenance:
+        subject = (
+            "[D4CG status] RESOLVED - no services down, "
+            f"{len(maintenance)} in maintenance"
+        )
+    elif not current:
         subject = "[D4CG status] RESOLVED - all services operational"
     else:
         subject = f"[D4CG status] {len(current)} service(s) DOWN"
@@ -244,7 +254,6 @@ def build_message(
             lines.append(f"  - {by_url.get(url, {}).get('service', url)} ({url})")
         lines.append("")
 
-    maintenance = [r for r in results if r["status"] == MAINTENANCE]
     if maintenance:
         lines.append("In maintenance (not alerting):")
         for result in maintenance:

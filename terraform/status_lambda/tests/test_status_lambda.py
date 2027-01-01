@@ -200,6 +200,49 @@ def test_recovery_sends_an_all_clear(monkeypatch, tmp_path):
     assert "Recovered:" in sns.published[0]["Message"]
 
 
+def test_outage_turning_into_maintenance_is_not_reported_as_recovered(
+    monkeypatch, tmp_path
+):
+    session = FakeSession(
+        {
+            "https://portal.example.org/": FakeResponse(
+                200,
+                {"content-type": "application/json"},
+                {"status": "maintenance"},
+            )
+        }
+    )
+    s3 = FakeS3(stored={"failing": ["https://portal.example.org/"]})
+    sns = FakeSNS()
+    response = _run_cron(monkeypatch, session, s3, sns, tmp_path)
+    assert json.loads(response["body"])["notified"] is True
+    assert "all services operational" not in sns.published[0]["Subject"]
+    assert "1 in maintenance" in sns.published[0]["Subject"]
+    message = sns.published[0]["Message"]
+    assert "Recovered:" not in message
+    assert "In maintenance (not alerting):" in message
+
+
+def test_recovery_with_another_service_in_maintenance(monkeypatch, tmp_path):
+    session = FakeSession(
+        {
+            "https://gearbox.example.org/_status": FakeResponse(
+                200,
+                {"content-type": "application/json"},
+                {"status": "maintenance"},
+            )
+        }
+    )
+    s3 = FakeS3(stored={"failing": ["https://portal.example.org/"]})
+    sns = FakeSNS()
+    _run_cron(monkeypatch, session, s3, sns, tmp_path)
+    assert "RESOLVED" in sns.published[0]["Subject"]
+    assert "all services operational" not in sns.published[0]["Subject"]
+    recovered = sns.published[0]["Message"].split("In maintenance")[0]
+    assert "portal-service (https://portal.example.org/)" in recovered
+    assert "https://gearbox.example.org/_status" not in recovered
+
+
 def test_additional_failure_notifies_and_lists_still_down(monkeypatch, tmp_path):
     session = FakeSession(
         {
