@@ -88,12 +88,10 @@ function App() {
 
       const overallSite = await Promise.all(allStatuses);
       const allSuccessful = overallSite.every((s) => s.status === 'success');
-      const anyMaintenance = overallSite.some(
-        (s) => s.status === 'maintenance'
-      );
+      const anyFailed = overallSite.some((s) => s.status === 'fail');
 
       setSiteStatus(
-        allSuccessful ? 'success' : anyMaintenance ? 'maintenance' : 'fail'
+        allSuccessful ? 'success' : anyFailed ? 'fail' : 'maintenance'
       );
     };
 
